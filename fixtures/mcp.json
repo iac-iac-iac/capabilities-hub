@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "fixture-server": {
+      "command": "npx",
+      "args": ["-y", "fixture-mcp"],
+      "env": {
+        "FIXTURE_API_KEY": "fc-test123456789"
+      },
+      "description": "Fixture MCP server for dry-run tests"
+    }
+  }
+}

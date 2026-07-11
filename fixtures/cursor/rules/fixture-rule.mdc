@@ -1,0 +1,8 @@
+---
+description: Fixture rule for dry-run scanner tests.
+alwaysApply: true
+---
+
+# Fixture Rule
+
+Behavioral guidelines for tests.

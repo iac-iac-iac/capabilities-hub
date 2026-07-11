@@ -1,0 +1,20 @@
+{
+  "name": "capabilities-hub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first catalog of Skills, MCP and Rules for Cursor",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r build",
+    "scan": "pnpm --filter @capabilities-hub/cli start scan",
+    "scan:duplicates": "pnpm --filter @capabilities-hub/cli start scan -- --report-duplicates",
+    "scan:fixtures": "pnpm --filter @capabilities-hub/cli start scan -- --fixtures",
+    "ui": "pnpm build && pnpm --filter @capabilities-hub/cli start ui",
+    "translate": "pnpm --filter @capabilities-hub/cli start translate -- --all-missing",
+    "translate:dry": "pnpm --filter @capabilities-hub/cli start translate -- --all-missing --dry-run",
+    "dev:ui": "pnpm --filter @capabilities-hub/web dev"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
