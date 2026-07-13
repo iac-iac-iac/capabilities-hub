@@ -1,0 +1,45 @@
+Here is the organized catalog analysis:
+
+```json
+{
+  "summaryRu": "В каталоге 4 capability: skill для тестов, MCP-сервер, rule и built-in skill. Основная группа — fixtures для dry-run.",
+  "summaryEn": "The catalog has 4 capabilities: a test skill, MCP server, rule, and built-in skill. Main group is fixtures for dry-run testing.",
+  "groups": [
+    {
+      "label": "Fixtures / testing",
+      "tag": "fixtures",
+      "capabilityIds": ["0425db22ad56", "13f04ae92074", "a1c41ab97cde", "e10b37b83604"],
+      "description": "Test capabilities for scanner and Hub dry-run"
+    }
+  ],
+  "tagSuggestions": [
+    {
+      "id": "0425db22ad56",
+      "name": "fixture-skill-alpha",
+      "suggestedTags": ["fixtures", "testing"],
+      "confidence": "high"
+    },
+    {
+      "id": "13f04ae92074",
+      "name": "fixture-server",
+      "suggestedTags": ["mcp", "fixtures"],
+      "confidence": "high"
+    }
+  ],
+  "routerCandidates": [
+    {
+      "id": "0425db22ad56",
+      "name": "fixture-skill-alpha",
+      "reason": "Core test skill when working on Capabilities Hub fixtures"
+    }
+  ],
+  "cleanupCandidates": [
+    {
+      "id": "0425db22ad56",
+      "name": "fixture-skill-alpha",
+      "reason": "Duplicate copies in cursor, agents, and claude catalogs",
+      "action": "resolve_duplicate"
+    }
+  ]
+}
+```

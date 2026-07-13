@@ -117,9 +117,13 @@ export interface BatchTranslateResult {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (init?.body != null && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
   const res = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
     ...init,
+    headers,
   });
   if (!res.ok) {
     const err = (await res.json().catch(() => ({}))) as { error?: string };
@@ -211,17 +215,6 @@ export function openInEditor(path: string): Promise<{ ok: boolean }> {
   });
 }
 
-export function batchTranslate(options?: {
-  force?: boolean;
-  kind?: CapabilityKind;
-  dryRun?: boolean;
-}): Promise<BatchTranslateResult> {
-  return request("/api/translate/batch", {
-    method: "POST",
-    body: JSON.stringify(options ?? {}),
-  });
-}
-
 export interface BatchProgressEvent {
   type: "start" | "progress" | "done" | "error";
   current?: number;
@@ -235,9 +228,10 @@ export interface BatchProgressEvent {
   error?: string;
 }
 
-async function consumeSse(
+async function consumeSse<T extends { type: string }>(
   response: Response,
-  onEvent: (event: BatchProgressEvent) => void,
+  onEvent: (event: T) => void,
+  signal?: AbortSignal,
 ): Promise<void> {
   if (!response.body) throw new Error("Empty response body");
 
@@ -246,6 +240,10 @@ async function consumeSse(
   let buffer = "";
 
   while (true) {
+    if (signal?.aborted) {
+      await reader.cancel();
+      throw new DOMException("Aborted", "AbortError");
+    }
     const { done, value } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
@@ -262,8 +260,12 @@ async function consumeSse(
         if (line.startsWith("data:")) data += line.slice(5).trim();
       }
       if (data) {
-        const parsed = JSON.parse(data) as Record<string, unknown>;
-        onEvent({ type: eventType as BatchProgressEvent["type"], ...parsed });
+        try {
+          const parsed = JSON.parse(data) as Record<string, unknown>;
+          onEvent({ type: eventType as BatchProgressEvent["type"], ...parsed });
+        } catch {
+          /* skip malformed SSE chunk */
+        }
       }
     }
   }
@@ -272,11 +274,13 @@ async function consumeSse(
 export async function batchTranslateStream(
   options: { force?: boolean; kind?: CapabilityKind } | undefined,
   onEvent: (event: BatchProgressEvent) => void,
+  signal?: AbortSignal,
 ): Promise<BatchTranslateResult> {
   const res = await fetch("/api/translate/batch/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(options ?? {}),
+    signal,
   });
 
   if (!res.ok) {
@@ -287,13 +291,249 @@ export async function batchTranslateStream(
   let result: BatchTranslateResult | undefined;
   let streamError: string | undefined;
 
-  await consumeSse(res, (ev) => {
-    onEvent(ev);
-    if (ev.type === "done" && ev.result) result = ev.result;
-    if (ev.type === "error") streamError = ev.error ?? "Batch translate failed";
-  });
+  await consumeSse(
+    res,
+    (ev) => {
+      onEvent(ev);
+      if (ev.type === "done" && ev.result) result = ev.result;
+      if (ev.type === "error") streamError = ev.error ?? "Batch translate failed";
+    },
+    signal,
+  );
 
   if (streamError) throw new Error(streamError);
-  if (!result) throw new Error("Нет результата batch translate");
+  if (!result) throw new Error("No batch translate result");
   return result;
+}
+
+export interface TagSuggestion {
+  id: string;
+  name: string;
+  suggestedTags: string[];
+  confidence: "high" | "medium" | "low";
+}
+
+export interface OrganizeResult {
+  generatedAt: string;
+  workspace?: string;
+  summaryRu: string;
+  summaryEn: string;
+  groups: Array<{
+    label: string;
+    tag: string;
+    capabilityIds: string[];
+    description?: string;
+  }>;
+  tagSuggestions: TagSuggestion[];
+  routerCandidates: Array<{ id: string; name: string; reason: string }>;
+  cleanupCandidates: Array<{
+    id: string;
+    name: string;
+    reason: string;
+    action: string;
+  }>;
+  dryRun?: boolean;
+}
+
+export interface OrganizeCacheFile {
+  version: 1;
+  result: OrganizeResult;
+  capabilityCount: number;
+}
+
+export interface ApplyTagSuggestionItem {
+  id: string;
+  tags: string[];
+}
+
+export interface ApplyTagSuggestionsResult {
+  applied: number;
+  skipped: number;
+  items: Array<{
+    id: string;
+    tags: string[];
+    added: string[];
+  }>;
+}
+
+export function fetchOrganizeCache(): Promise<{ cache: OrganizeCacheFile | null }> {
+  return request("/api/ai/organize/cache");
+}
+
+export interface OrganizeProgressEvent {
+  type: "start" | "progress" | "done" | "error";
+  capabilityCount?: number;
+  phase?: "preparing" | "ai" | "saving" | "cached";
+  result?: OrganizeResult;
+  error?: string;
+  status?: number;
+}
+
+export async function organizeCatalogStream(
+  options: {
+    force?: boolean;
+    workspace?: string;
+    projectHint?: string;
+    locale?: "ru" | "en";
+  } | undefined,
+  onEvent: (event: OrganizeProgressEvent) => void,
+  signal?: AbortSignal,
+): Promise<OrganizeResult> {
+  const res = await fetch("/api/ai/organize/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(options ?? {}),
+    signal,
+  });
+
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error ?? `HTTP ${res.status}`);
+  }
+
+  let result: OrganizeResult | undefined;
+  let streamError: string | undefined;
+
+  await consumeSse<OrganizeProgressEvent>(
+    res,
+    (ev) => {
+      onEvent(ev);
+      if (ev.type === "done" && ev.result) result = ev.result;
+      if (ev.type === "error") streamError = ev.error ?? "Organize failed";
+    },
+    signal,
+  );
+
+  if (streamError) throw new Error(streamError);
+  if (!result) throw new Error("No organize result");
+  return result;
+}
+
+export function applyOrganizeTags(
+  items: ApplyTagSuggestionItem[],
+): Promise<ApplyTagSuggestionsResult> {
+  return request("/api/ai/organize/apply-tags", {
+    method: "POST",
+    body: JSON.stringify({ items }),
+  });
+}
+
+export type RouterGenerateMode = "ai-full" | "ai-selection" | "template";
+
+export interface RouterGenerateRequest {
+  workspace: string;
+  capabilityIds?: string[];
+  profileId?: string;
+  userNotes?: string;
+  mode: RouterGenerateMode;
+}
+
+export interface RouterSkillEntry {
+  name: string;
+  path: string;
+  reason: string;
+}
+
+export interface RouterMcpEntry {
+  name: string;
+  reason: string;
+}
+
+export interface RouterExportResult {
+  routerName: string;
+  filePath: string;
+  description: string;
+  includedSkills: RouterSkillEntry[];
+  includedMcp: RouterMcpEntry[];
+  excludedPatterns: string[];
+  content: string;
+  previous?: string;
+  dryRun: boolean;
+  backupPath?: string;
+  written: boolean;
+}
+
+export function previewRouter(
+  body: RouterGenerateRequest,
+): Promise<RouterExportResult> {
+  return request("/api/ai/router/preview", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function exportRouter(
+  body: RouterGenerateRequest,
+): Promise<RouterExportResult> {
+  return request("/api/ai/router/export", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export interface CapabilityProfile {
+  id: string;
+  label: string;
+  capabilityIds: string[];
+  tag?: string;
+  description?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateProfileInput {
+  id?: string;
+  label: string;
+  capabilityIds: string[];
+  tag?: string;
+  description?: string;
+}
+
+export function fetchProfiles(): Promise<{ profiles: CapabilityProfile[] }> {
+  return request("/api/profiles");
+}
+
+export function createProfile(
+  body: CreateProfileInput,
+): Promise<CapabilityProfile> {
+  return request("/api/profiles", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export type AuditSeverity = "error" | "warning" | "info";
+
+export type AuditRuleId =
+  | "collision"
+  | "duplicate"
+  | "missing_ru"
+  | "missing_en"
+  | "missing_when_to_use"
+  | "marked_unused"
+  | "organize_hint";
+
+export interface AuditFinding {
+  id: string;
+  ruleId: AuditRuleId;
+  severity: AuditSeverity;
+  capabilityId: string;
+  capabilityName: string;
+  message: string;
+  filePath?: string;
+  writable?: boolean;
+  source: "rule" | "organize";
+  organizeAction?: string;
+}
+
+export interface AuditResult {
+  generatedAt: string;
+  counts: Record<AuditSeverity, number>;
+  countsByRule: Partial<Record<AuditRuleId, number>>;
+  findings: AuditFinding[];
+  organizeGeneratedAt?: string;
+}
+
+export function fetchAudit(): Promise<AuditResult> {
+  return request("/api/audit");
 }

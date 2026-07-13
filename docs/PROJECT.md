@@ -1,8 +1,9 @@
 # Capabilities Hub — Design Document (v0.1)
 
-> **Статус:** MVP v0.1 shipped  
-> **Последнее обновление:** 2026-07-11  
+> **Статус:** MVP v0.1 + v2.0 shipped  
+> **Последнее обновление:** 2026-07-13  
 > **Репозиторий:** отдельный, не привязан к рабочим проектам
+> **README:** [English](../README.md) · [Русский](../README.ru.md)
 
 ---
 
@@ -155,11 +156,11 @@ interface SourceRef {
 
 ```
 ~/.capabilities-hub/
-  config.json           # настройки app, пути, активный профиль
-  overlay.json          # enabled, tags, custom fields по capability id
-  profiles.json         # v2
-  backups/              # перед write в SKILL.md
-    2026-07-11T03-26-00_firecrawl-scrape_SKILL.md.bak
+  config.json           # настройки app, locale, workspace, AI providers
+  overlay.json          # customDescription, tags, whenToUse, markedUnused
+  profiles.json         # v2 — именованные наборы capabilities
+  organize.cache.json   # v2 — последняя AI Organize сводка
+  backups/              # перед write в SKILL.md / router
   index.cache.json      # последний scan (ускорение старта UI)
 ```
 
@@ -329,7 +330,7 @@ Hub помогает принять решение через `customDescription
 capabilities-hub/
   packages/
     scanner/          # Node: FS walk, parse, dedupe
-    cli/              # `scan`, `ui`, `translate`, `export-router`
+    cli/              # `scan`, `ui`, `translate`, `organize`, `export-router`, `audit` (v2)
     server/           # Express/Fastify localhost API
     web/              # Vite + React + i18n (RU default)
   fixtures/           # тестовые skills/mcp для dry-run
@@ -386,8 +387,17 @@ flowchart TB
 | `POST /translate/batch` | все без customDescription |
 | `PATCH /capabilities/:id/description` | write `description` в SKILL.md (backup) |
 | `POST /scan` | полный rescan |
-| `POST /mcp/:id/refresh-tools` | L1 discovery (опционально) |
-| `GET /profiles` | v2 |
+| `POST /mcp/:id/refresh-tools` | L1 discovery — **не реализовано** (future) |
+| `GET /api/ai/organize/cache` | v2 — последняя Organize сводка из кэша |
+| `POST /api/ai/organize` | v2 — AI сводка каталога (синхронно; CLI) |
+| `POST /api/ai/organize/stream` | v2 — Organize с SSE-фазами (UI) |
+| `POST /api/ai/organize/apply-tags` | v2 — batch теги из Organize |
+| `POST /api/ai/router/preview` | v2 — preview router SKILL.md |
+| `POST /api/ai/router/export` | v2 — запись router + backup |
+| `GET /api/profiles` | v2 — список профилей |
+| `POST /api/profiles` | v2 — создать профиль |
+| `PATCH /api/profiles/:id` | v2 — обновить профиль |
+| `GET /api/audit` | v2 — аудит + organize hints |
 
 Все write-операции поддерживают `?dry-run=true` — diff без записи на диск.
 
@@ -397,30 +407,34 @@ flowchart TB
 
 ### 10.1 Dashboard
 
-- Tabs: **All | Skills | MCP | Rules | Built-in**
-- Поиск: name, description, **customDescription (RU)**, теги, tool names
-- Фильтры: «дубли», «без RU-описания», «marked unused», «name collision»
-- Banner после scan: «Обнаружено N skills с дублями в нескольких каталогах»
-- i18n: **RU default**, EN переключаемо
+- View nav: **Catalog | Organize | Audit | Help**
+- Kind tabs: **All | Skills | MCP | Rules | Built-in** (with scan counts)
+- Поиск: name, description, **customDescription (RU)**, теги
+- Фильтры (popover): «дубли», «без RU-описания», тег
+- Detail tabs: Описание / Prompt / Теги / Источники
+- Banner после scan: «Обнаружено N skills с дублями…»
+- i18n: пилюля **RU | EN** в header (persist в `config.json`)
 
 ### 10.2 Карточка capability
 
 - Header: name, kind badge, duplicate badge («3 копии»)
-- **Для человека (RU):** `customDescription` — editable; кнопки **«Перевести AI»**, **«Сбросить»**
-- **Для агента (EN):** `description` из SKILL.md — editable (только `~/.cursor/skills`); Save с diff
-- **Sources:** все пути; warning при collision; read-only badge для `.claude` / `.agents`
-- **When to use** — textarea (RU)
-- **Prompt template** — Copy
+- **Для человека (RU):** `customDescription` — editable; кнопки **«Перевести AI»**, сохранить
+- **Для агента (EN):** `description` из SKILL.md — editable (только writable skills); Save с diff
+- **Sources:** все пути; warning при collision; read-only badge
+- **When to use** / **Prompt template** — вкладка Prompt
 - **Marked unused** — чекбокс «Можно удалить»
-- MCP: env keys masked, tools list (read-only)
-- Actions: View diff, Restore backup (для description)
+- MCP: env keys masked (вкладка Sources)
+- Actions: View diff, open in editor
 
 ### 10.3 Settings
 
-- Язык UI (RU / EN)
-- AI provider + API key (для translate)
-- Доп. scan paths, default workspace
-- «Не коммить mcp.json» warning banner
+- Workspace path
+- AI provider + API key (для translate / organize / router)
+- Язык UI — в header (не в Settings)
+
+### 10.4 Help
+
+- Вкладка **Справка** — встроенный гайд (понятия Skills/MCP/Rules, влияние на агента, сценарии Catalog → Organize → Router → Audit)
 
 ---
 
@@ -441,28 +455,57 @@ flowchart TB
 - [x] Overlay: `whenToUse`, `promptTemplate`, **теги**
 - [x] Settings: workspace path, AI providers (6), UI locale
 - [x] **Открыть в редакторе** (Cursor / `CAPABILITIES_HUB_EDITOR`)
-- [ ] Fixtures + automated tests (`--dry-run` в CLI есть)
+- [x] Fixtures + automated tests (`pnpm test`, `pnpm scan:fixtures`)
 
 ### Исключено из v0.1
 
 - MCP enable/disable (делается в Cursor)
 - Запись в `.claude` / `.agents` skills
-- Профили, router generator, relations (v2)
 - Tauri desktop shell
 - Интеграция `npx skills` CLI (исследовать позже)
 - Telemetry / cloud
 
 ---
 
+## 11b. v2.0 — реализовано (2026-07-11)
+
+| Компонент | Статус |
+|-----------|--------|
+| S1–S2 AI Organize (store, API, CLI) | done |
+| S3 Organize UI | done |
+| S4 Apply tags | done |
+| S5–S6 Router generator (store, API, export) | done |
+| S7 Router UI wizard | done |
+| S8 Profiles (`profiles.json`) | done |
+| S9 Audit (rules + Organize hints) | done |
+| S10 Polish (tests, docs, SSE organize) | done |
+
+**CLI:** `organize`, `export-router`, `audit`  
+**UI:** вкладки Organize и Audit, router wizard, профили  
+**Тесты:** `pnpm test` (store + scanner на fixtures)
+
+### Исключено из v2.0 (future)
+
+- Relations graph (skill → recommended MCP)
+- Import wizard (`npx skills add`)
+
+---
+
 ## 12. Roadmap
 
-### v2
+### v2 — AI Organize & Router (shipped)
 
-- Профили (Dev / Video / Minimal)
-- Генератор `.cursor/skills/<project>-router/SKILL.md`
-- Relations graph (skill → recommended MCP)
-- Аудит: дубли, skills без WHEN, MCP без description
-- Import wizard (`npx skills add`)
+> Детальный design и план по сессиям: **[docs/V2-AI-ORGANIZE.md](./V2-AI-ORGANIZE.md)**
+
+| Компонент | Статус |
+|-----------|--------|
+| **AI Organize** | shipped |
+| **Apply tags** | shipped |
+| **AI Router Generator** | shipped |
+| **Профили** | shipped |
+| **Аудит** | shipped |
+| Relations graph | future |
+| Import wizard | future |
 
 ### v3
 
@@ -501,15 +544,11 @@ flowchart TB
 
 ---
 
-## 15. Следующие шаги (implementation)
+## 15. Реализация (завершено)
 
-1. **Scaffold** monorepo: `pnpm` workspaces, `packages/scanner`, `packages/cli`, `fixtures/`
-2. **Scanner POC**: обход путей, dedupe report, `--report-duplicates`
-3. **Overlay schema** + `customDescription` в `~/.capabilities-hub/`
-4. **Minimal UI**: список + карточка с двумя блоками описания (RU / EN)
-5. **AI translate** endpoint + кнопка в UI
-6. **Description editor**: backup + patch SKILL.md + dry-run
-7. **MCP parse** + mask (read-only catalog)
+MVP v0.1 и v2.0 реализованы. Дальнейшие инициативы — в **§12 Roadmap → v3** (dotfiles sync, cross-platform paths, Cursor deep link, usage analytics).
+
+Детали v2: **[V2-AI-ORGANIZE.md](./V2-AI-ORGANIZE.md)**. Быстрый старт и CLI: **[README.md](../README.md)**.
 
 ---
 
@@ -541,6 +580,9 @@ flowchart TB
 
 | Дата | Изменение |
 |------|-----------|
+| 2026-07-13 | Help tab (in-app guide), dual README (EN primary + RU), overlay re-merge on cache load, locale pill in header |
+| 2026-07-11 | **v2.0 shipped** — Organize, Router, Profiles, Audit, `pnpm test`, docs |
+| 2026-07-11 | **v2.0 design** — AI Organize, AI Router Generator; [V2-AI-ORGANIZE.md](./V2-AI-ORGANIZE.md) |
 | 2026-07-11 | **v0.1 MVP** — web dashboard, AI translate, tags, workspace, i18n EN, open in editor |
 | 2026-07-11 | v0.2 — приняты решения: CLI+Web, JSON cache, дедуп с оповещением, MCP read-only, AI translate customDescription, i18n RU |
 | 2026-07-11 | v0.1 — первичный документ |

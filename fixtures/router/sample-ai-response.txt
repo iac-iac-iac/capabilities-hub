@@ -1,0 +1,24 @@
+Here is the project router analysis:
+
+```json
+{
+  "description": "Read this router when working on Capabilities Hub fixtures or testing the scanner and organize flows in this repository.",
+  "whenToUse": "Use at the start of a session in this repo when you need to pick the right test skills or MCP servers for Hub development.",
+  "includedSkills": [
+    {
+      "name": "fixture-skill-alpha",
+      "reason": "Core fixture skill for alpha workflow tests"
+    }
+  ],
+  "includedMcp": [
+    {
+      "name": "fixture-server",
+      "reason": "Fixture MCP server for scanner tests — call GetMcpTools first"
+    }
+  ],
+  "excludedPatterns": [
+    "unrelated general-purpose skills",
+    "skills marked unused in overlay"
+  ]
+}
+```

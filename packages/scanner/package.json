@@ -13,7 +13,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "dev": "tsc -p tsconfig.json --watch"
+    "dev": "tsc -p tsconfig.json --watch",
+    "test": "pnpm build && node --test dist/dedupe.test.js dist/scan.test.js"
   },
   "dependencies": {
     "gray-matter": "^4.0.3"

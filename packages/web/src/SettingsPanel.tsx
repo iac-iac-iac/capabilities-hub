@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { X } from "@phosphor-icons/react";
 import {
   fetchConfig,
   fetchProviders,
@@ -7,8 +8,7 @@ import {
   type AiProviderMeta,
   type HubConfigPublic,
 } from "./api";
-import { useLocale, useT } from "./LocaleContext";
-import type { Locale } from "./i18n";
+import { useT } from "./LocaleContext";
 
 interface SettingsPanelProps {
   open: boolean;
@@ -18,7 +18,6 @@ interface SettingsPanelProps {
 
 export function SettingsPanel({ open, onClose, onSaved }: SettingsPanelProps) {
   const t = useT();
-  const { locale, setLocale } = useLocale();
   const [catalog, setCatalog] = useState<AiProviderMeta[]>([]);
   const [config, setConfig] = useState<HubConfigPublic | null>(null);
   const [provider, setProvider] = useState<AiProviderId>("openai");
@@ -27,7 +26,6 @@ export function SettingsPanel({ open, onClose, onSaved }: SettingsPanelProps) {
   const [baseUrl, setBaseUrl] = useState("");
   const [workspace, setWorkspace] = useState("");
   const [initialWorkspace, setInitialWorkspace] = useState("");
-  const [uiLocale, setUiLocale] = useState<Locale>("ru");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +54,6 @@ export function SettingsPanel({ open, onClose, onSaved }: SettingsPanelProps) {
         const ws = cfg.workspace ?? "";
         setWorkspace(ws);
         setInitialWorkspace(ws);
-        setUiLocale(cfg.locale ?? "ru");
       })
       .catch((e) =>
         setError(e instanceof Error ? e.message : t.errLoad),
@@ -89,7 +86,6 @@ export function SettingsPanel({ open, onClose, onSaved }: SettingsPanelProps) {
       if (apiKey.trim()) providerPatch.apiKey = apiKey.trim();
 
       const saved = await saveHubConfig({
-        locale: uiLocale,
         workspace: workspace.trim() || undefined,
         ai: {
           provider,
@@ -98,7 +94,6 @@ export function SettingsPanel({ open, onClose, onSaved }: SettingsPanelProps) {
       });
       setConfig(saved);
       setApiKey("");
-      setLocale(saved.locale ?? "ru");
       const workspaceChanged =
         (saved.workspace ?? "") !== (initialWorkspace ?? "");
       setInitialWorkspace(saved.workspace ?? "");
@@ -124,8 +119,13 @@ export function SettingsPanel({ open, onClose, onSaved }: SettingsPanelProps) {
       >
         <div className="modal-header">
           <h2 id="settings-title">{t.settings}</h2>
-          <button type="button" className="btn" onClick={onClose}>
-            ✕
+          <button
+            type="button"
+            className="btn"
+            onClick={onClose}
+            aria-label={t.routerClose}
+          >
+            <X className="btn-icon" size={16} weight="bold" aria-hidden />
           </button>
         </div>
 
@@ -135,20 +135,6 @@ export function SettingsPanel({ open, onClose, onSaved }: SettingsPanelProps) {
 
         {!loading && (
           <>
-            <section className="panel">
-              <h3>{t.uiLanguage}</h3>
-              <label className="field">
-                <select
-                  className="select"
-                  value={uiLocale}
-                  onChange={(e) => setUiLocale(e.target.value as Locale)}
-                >
-                  <option value="ru">Русский</option>
-                  <option value="en">English</option>
-                </select>
-              </label>
-            </section>
-
             <section className="panel">
               <h3>{t.workspace}</h3>
               <p className="muted">{t.workspaceHint}</p>

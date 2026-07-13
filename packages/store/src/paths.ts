@@ -22,3 +22,15 @@ export function getCachePath(hubDir = getHubDir()): string {
 export function getBackupsDir(hubDir = getHubDir()): string {
   return join(hubDir, "backups");
 }
+
+export function getOrganizeCachePath(hubDir = getHubDir()): string {
+  return join(hubDir, "organize.cache.json");
+}
+
+export function getProfilesPath(hubDir = getHubDir()): string {
+  return join(hubDir, "profiles.json");
+}
+
+export function backupTimestamp(): string {
+  return new Date().toISOString().replace(/[:.]/g, "-");
+}

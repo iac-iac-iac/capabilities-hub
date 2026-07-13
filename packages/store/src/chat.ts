@@ -10,6 +10,8 @@ export interface ChatCompletionOptions {
   settings: AiProviderSettings;
   messages: ChatMessage[];
   temperature?: number;
+  maxTokens?: number;
+  jsonMode?: boolean;
 }
 
 async function parseOpenAiStyleResponse(
@@ -36,6 +38,7 @@ async function openAiCompatibleChat(
   messages: ChatMessage[],
   temperature: number,
   extraHeaders?: Record<string, string>,
+  options?: { maxTokens?: number; jsonMode?: boolean },
 ): Promise<string> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -43,10 +46,14 @@ async function openAiCompatibleChat(
   };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
+  const body: Record<string, unknown> = { model, messages, temperature };
+  if (options?.maxTokens) body.max_tokens = options.maxTokens;
+  if (options?.jsonMode) body.response_format = { type: "json_object" };
+
   const response = await fetch(url, {
     method: "POST",
     headers,
-    body: JSON.stringify({ model, messages, temperature }),
+    body: JSON.stringify(body),
   });
 
   return parseOpenAiStyleResponse(response, "OpenAI-compatible");
@@ -56,6 +63,7 @@ async function chatWithOpenAi(
   settings: AiProviderSettings,
   messages: ChatMessage[],
   temperature: number,
+  options?: { maxTokens?: number; jsonMode?: boolean },
 ): Promise<string> {
   return openAiCompatibleChat(
     "https://api.openai.com/v1/chat/completions",
@@ -63,6 +71,8 @@ async function chatWithOpenAi(
     settings.model ?? "gpt-4o-mini",
     messages,
     temperature,
+    undefined,
+    options,
   );
 }
 
@@ -70,6 +80,7 @@ async function chatWithOpenRouter(
   settings: AiProviderSettings,
   messages: ChatMessage[],
   temperature: number,
+  options?: { maxTokens?: number; jsonMode?: boolean },
 ): Promise<string> {
   return openAiCompatibleChat(
     "https://openrouter.ai/api/v1/chat/completions",
@@ -81,6 +92,7 @@ async function chatWithOpenRouter(
       "HTTP-Referer": "https://capabilities-hub.local",
       "X-OpenRouter-Title": "Capabilities Hub",
     },
+    options,
   );
 }
 
@@ -88,10 +100,19 @@ async function chatWithKie(
   settings: AiProviderSettings,
   messages: ChatMessage[],
   temperature: number,
+  options?: { maxTokens?: number; jsonMode?: boolean },
 ): Promise<string> {
   const model = settings.model ?? "gpt-5-2";
   const url = `https://api.kie.ai/${model}/v1/chat/completions`;
-  return openAiCompatibleChat(url, settings.apiKey, model, messages, temperature);
+  return openAiCompatibleChat(
+    url,
+    settings.apiKey,
+    model,
+    messages,
+    temperature,
+    undefined,
+    options,
+  );
 }
 
 async function chatWithAnthropic(
@@ -207,14 +228,23 @@ export async function chatCompletion(
 ): Promise<string> {
   const temperature = options.temperature ?? 0.3;
   const { provider, settings } = options;
+  const chatOpts = {
+    maxTokens: options.maxTokens,
+    jsonMode: options.jsonMode,
+  };
 
   switch (provider) {
     case "openai":
-      return chatWithOpenAi(settings, options.messages, temperature);
+      return chatWithOpenAi(settings, options.messages, temperature, chatOpts);
     case "openrouter":
-      return chatWithOpenRouter(settings, options.messages, temperature);
+      return chatWithOpenRouter(
+        settings,
+        options.messages,
+        temperature,
+        chatOpts,
+      );
     case "kie":
-      return chatWithKie(settings, options.messages, temperature);
+      return chatWithKie(settings, options.messages, temperature, chatOpts);
     case "anthropic":
       return chatWithAnthropic(settings, options.messages, temperature);
     case "ollama":

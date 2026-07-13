@@ -83,21 +83,3 @@ export function dedupeSkills(rawSkills: ParsedSkill[]): {
 
   return { capabilities, duplicates };
 }
-
-export function skillsToRawCapabilities(skills: ParsedSkill[]): Capability[] {
-  return skills.map((skill) => {
-    const kind: CapabilityKind =
-      skill.source.root === "skills-cursor" ? "builtin-skill" : "skill";
-    return {
-      id: stableId(kind, `${skill.source.root}:${skill.source.path}`),
-      kind,
-      name: skill.name,
-      canonicalKey: skill.name,
-      sources: [skill.source],
-      primarySource: skill.source,
-      description: skill.description,
-      bodyPreview: skill.bodyPreview,
-      frontmatter: skill.frontmatter,
-    };
-  });
-}

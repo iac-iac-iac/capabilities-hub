@@ -12,6 +12,14 @@
     "ui": "pnpm build && pnpm --filter @capabilities-hub/cli start ui",
     "translate": "pnpm --filter @capabilities-hub/cli start translate -- --all-missing",
     "translate:dry": "pnpm --filter @capabilities-hub/cli start translate -- --all-missing --dry-run",
+    "organize": "pnpm --filter @capabilities-hub/cli start organize",
+    "organize:dry": "pnpm --filter @capabilities-hub/cli start organize -- --dry-run --fixtures",
+    "organize:fixture": "pnpm --filter @capabilities-hub/cli start organize -- --dry-run --parse-fixture --fixtures",
+    "export-router": "pnpm --filter @capabilities-hub/cli start export-router",
+    "export-router:dry": "pnpm --filter @capabilities-hub/cli start export-router -- --dry-run",
+    "audit": "pnpm --filter @capabilities-hub/cli start audit",
+    "audit:json": "pnpm --filter @capabilities-hub/cli start audit -- --json",
+    "test": "pnpm --filter @capabilities-hub/store test && pnpm --filter @capabilities-hub/scanner test",
     "dev:ui": "pnpm --filter @capabilities-hub/web dev"
   },
   "engines": {

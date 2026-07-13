@@ -12,7 +12,8 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "test": "pnpm build && node --test dist/organize-catalog.test.js dist/apply-tag-suggestions.test.js dist/generate-router.test.js dist/organize-cache.test.js dist/ai-json.test.js dist/export-router.test.js dist/profiles.test.js dist/audit.test.js dist/cache.test.js"
   },
   "dependencies": {
     "@capabilities-hub/scanner": "workspace:*",

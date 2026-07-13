@@ -6,3 +6,6 @@ packages/*/dist/
 .env
 .env.*
 .pnpm-store/
+.cursor/
+*.tsbuildinfo
+.vite/

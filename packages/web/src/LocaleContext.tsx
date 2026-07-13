@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { fetchConfig } from "./api";
+import { fetchConfig, saveHubConfig } from "./api";
 import { messages, type Locale, type Messages } from "./i18n";
 
 interface LocaleContextValue {
@@ -30,6 +30,9 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
+    void saveHubConfig({ locale: next }).catch(() => {
+      /* keep UI locale even if persist fails */
+    });
   }, []);
 
   const value = useMemo(

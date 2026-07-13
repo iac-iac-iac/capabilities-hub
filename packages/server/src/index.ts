@@ -15,19 +15,57 @@ import {
   loadConfig,
   mergeProviderPatch,
   normalizeAiConfig,
+  organizeCatalog,
   patchOverlay,
   planBatchTranslate,
   saveConfig,
   translateToRussian,
   updateSkillDescription,
+  applyTagSuggestions,
+  loadOrganizeCache,
+  refreshOrganizeTagSuggestions,
+  syncCacheOverlays,
+  previewRouter,
+  exportRouter,
+  listProfiles,
+  createProfile,
+  updateProfile,
+  runAudit,
   type AiProviderId,
+  type ApplyTagSuggestionsRequest,
   type CapabilityOverlay,
+  type CreateProfileInput,
   type EnrichedCapability,
+  type OrganizeRequest,
+  type RouterGenerateRequest,
+  type UpdateProfileInput,
 } from "@capabilities-hub/store";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WEB_DIST = join(__dirname, "..", "..", "web", "dist");
 const PORT = Number(process.env.PORT ?? 47200);
+
+function sendSse(
+  raw: NodeJS.WritableStream,
+  event: string,
+  data: Record<string, unknown>,
+) {
+  raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+function clientErrorStatus(msg: string): number {
+  return msg.includes("пустой каталог") ||
+    msg.includes("слишком много") ||
+    msg.includes("API key") ||
+    msg.includes("AI не настроен") ||
+    msg.includes("Router:") ||
+    msg.includes("Profiles:") ||
+    msg.includes("workspace") ||
+    msg.includes("пустой") ||
+    msg.includes("capabilityIds")
+    ? 400
+    : 500;
+}
 
 export interface ServerOptions {
   fixtures?: boolean;
@@ -50,7 +88,9 @@ export async function createServer(options: ServerOptions = {}) {
       fixtures: options.fixtures ?? false,
       workspace: options.workspace ?? config.workspace,
     };
-    return getOrScan(() => scan(scanOptions), hubDir, force);
+    return getOrScan(() => scan(scanOptions), hubDir, force, {
+      fixtures: scanOptions.fixtures ?? false,
+    });
   }
 
   let cache = await runScan(false);
@@ -112,6 +152,236 @@ export async function createServer(options: ServerOptions = {}) {
     }
     return { tags: [...tags].sort((a, b) => a.localeCompare(b, "ru")) };
   });
+
+  app.post<{
+    Body: Partial<OrganizeRequest> & { dryRun?: boolean };
+    Querystring: { dryRun?: string };
+  }>("/api/ai/organize", async (req, reply) => {
+    const config = await loadConfig(hubDir);
+    const body = req.body ?? {};
+    const dryRun = req.query.dryRun === "true" || body.dryRun === true;
+
+    const request: OrganizeRequest = {
+      workspace: body.workspace ?? config.workspace,
+      projectHint: body.projectHint,
+      capabilityIds: body.capabilityIds,
+      locale: body.locale ?? config.locale,
+      force: body.force === true,
+    };
+
+    try {
+      const result = await organizeCatalog({
+        capabilities: cache.capabilities,
+        config,
+        request,
+        hubDir,
+        dryRun,
+      });
+      return result;
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Organize failed";
+      return reply.status(clientErrorStatus(msg)).send({ error: msg });
+    }
+  });
+
+  app.post<{
+    Body: Partial<OrganizeRequest> & { dryRun?: boolean };
+    Querystring: { dryRun?: string };
+  }>("/api/ai/organize/stream", async (req, reply) => {
+    const config = await loadConfig(hubDir);
+    const body = req.body ?? {};
+    const dryRun = req.query.dryRun === "true" || body.dryRun === true;
+
+    const request: OrganizeRequest = {
+      workspace: body.workspace ?? config.workspace,
+      projectHint: body.projectHint,
+      capabilityIds: body.capabilityIds,
+      locale: body.locale ?? config.locale,
+      force: body.force === true,
+    };
+
+    reply.hijack();
+    reply.raw.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache",
+      Connection: "keep-alive",
+    });
+
+    sendSse(reply.raw, "start", { capabilityCount: cache.capabilities.length });
+
+    try {
+      const result = await organizeCatalog({
+        capabilities: cache.capabilities,
+        config,
+        request,
+        hubDir,
+        dryRun,
+        onPhase: (phase) => {
+          sendSse(reply.raw, "progress", { phase });
+        },
+      });
+
+      sendSse(reply.raw, "done", { result });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Organize failed";
+      sendSse(reply.raw, "error", { error: msg, status: clientErrorStatus(msg) });
+    }
+
+    reply.raw.end();
+  });
+
+  app.get("/api/ai/organize/cache", async () => {
+    const organizeCache = await loadOrganizeCache(hubDir);
+    if (!organizeCache) return { cache: null };
+    const result = refreshOrganizeTagSuggestions(
+      organizeCache.result,
+      cache.capabilities,
+    );
+    return {
+      cache: {
+        ...organizeCache,
+        result,
+      },
+    };
+  });
+
+  app.post<{ Body: ApplyTagSuggestionsRequest }>(
+    "/api/ai/organize/apply-tags",
+    async (req, reply) => {
+      const body = req.body ?? { items: [] };
+      const items = body.items;
+
+      if (!Array.isArray(items) || items.length === 0) {
+        return reply.status(400).send({ error: "items must be a non-empty array" });
+      }
+
+      for (const item of items) {
+        if (!item?.id?.trim()) {
+          return reply.status(400).send({ error: "each item must have a valid id" });
+        }
+        if (!Array.isArray(item.tags)) {
+          return reply.status(400).send({ error: "each item must have a tags array" });
+        }
+      }
+
+      try {
+        const result = await applyTagSuggestions(items, hubDir);
+
+        for (const applied of result.items) {
+          const idx = cache.capabilities.findIndex((c) => c.id === applied.id);
+          if (idx >= 0) {
+            cache.capabilities[idx] = {
+              ...cache.capabilities[idx],
+              overlay: {
+                ...cache.capabilities[idx].overlay,
+                tags: applied.tags,
+              },
+            };
+          }
+        }
+
+        await syncCacheOverlays(hubDir);
+        return result;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Apply tags failed";
+        return reply.status(500).send({ error: msg });
+      }
+    },
+  );
+
+  async function handleRouterRequest(
+    body: Partial<RouterGenerateRequest>,
+    exportMode: boolean,
+  ) {
+    const config = await loadConfig(hubDir);
+    const workspace = body.workspace?.trim() ?? config.workspace?.trim();
+    if (!workspace) {
+      throw new Error("Router: workspace обязателен");
+    }
+
+    const request: RouterGenerateRequest = {
+      workspace,
+      capabilityIds: body.capabilityIds,
+      profileId: body.profileId,
+      userNotes: body.userNotes,
+      mode: body.mode ?? "template",
+      dryRun: body.dryRun,
+    };
+
+    if (exportMode) {
+      return exportRouter({
+        capabilities: cache.capabilities,
+        config,
+        request,
+        hubDir,
+      });
+    }
+
+    return previewRouter({
+      capabilities: cache.capabilities,
+      config,
+      request,
+      hubDir,
+    });
+  }
+
+  app.get("/api/profiles", async () => {
+    const profiles = await listProfiles(hubDir);
+    return { profiles };
+  });
+
+  app.post<{ Body: CreateProfileInput }>("/api/profiles", async (req, reply) => {
+    try {
+      return await createProfile(req.body, hubDir);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Create profile failed";
+      return reply.status(clientErrorStatus(msg)).send({ error: msg });
+    }
+  });
+
+  app.patch<{
+    Params: { id: string };
+    Body: UpdateProfileInput;
+  }>("/api/profiles/:id", async (req, reply) => {
+    try {
+      return await updateProfile(req.params.id, req.body ?? {}, hubDir);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Update profile failed";
+      return reply.status(clientErrorStatus(msg)).send({ error: msg });
+    }
+  });
+
+  app.get("/api/audit", async () => {
+    const organizeCache = await loadOrganizeCache(hubDir);
+    return runAudit({
+      capabilities: cache.capabilities,
+      organizeCache,
+    });
+  });
+
+  app.post<{ Body: Partial<RouterGenerateRequest> }>(
+    "/api/ai/router/preview",
+    async (req, reply) => {
+      try {
+        return await handleRouterRequest(req.body ?? {}, false);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Router preview failed";
+        return reply.status(clientErrorStatus(msg)).send({ error: msg });
+      }
+    },
+  );
+
+  app.post<{ Body: Partial<RouterGenerateRequest> }>(
+    "/api/ai/router/export",
+    async (req, reply) => {
+      try {
+        return await handleRouterRequest(req.body ?? {}, true);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "Router export failed";
+        return reply.status(clientErrorStatus(msg)).send({ error: msg });
+      }
+    },
+  );
 
   app.get<{
     Querystring: {
@@ -179,6 +449,7 @@ export async function createServer(options: ServerOptions = {}) {
     if (idx >= 0) {
       cache.capabilities[idx] = { ...cap, overlay };
     }
+    await syncCacheOverlays(hubDir);
     return { ...cap, overlay };
   });
 
@@ -214,6 +485,7 @@ export async function createServer(options: ServerOptions = {}) {
       const updated = { ...cap, overlay };
       const idx = cache.capabilities.findIndex((c) => c.id === req.params.id);
       if (idx >= 0) cache.capabilities[idx] = updated;
+      await syncCacheOverlays(hubDir);
       return updated;
     },
   );
@@ -272,14 +544,6 @@ export async function createServer(options: ServerOptions = {}) {
         };
       }
     }
-  }
-
-  function sendSse(
-    raw: NodeJS.WritableStream,
-    event: string,
-    data: Record<string, unknown>,
-  ) {
-    raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
   }
 
   app.post<{

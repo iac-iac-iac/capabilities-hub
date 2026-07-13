@@ -1,12 +1,8 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import matter from "gray-matter";
-import { getBackupsDir } from "./paths.js";
+import { backupTimestamp, getBackupsDir } from "./paths.js";
 import type { DescriptionUpdateResult } from "./types.js";
-
-function timestamp(): string {
-  return new Date().toISOString().replace(/[:.]/g, "-");
-}
 
 export async function updateSkillDescription(options: {
   filePath: string;
@@ -41,7 +37,7 @@ export async function updateSkillDescription(options: {
     const skillName = basename(join(filePath, ".."));
     backupPath = join(
       backupsDir,
-      `${timestamp()}_${skillName}_SKILL.md.bak`,
+      `${backupTimestamp()}_${skillName}_SKILL.md.bak`,
     );
     await writeFile(backupPath, content, "utf-8");
     await writeFile(filePath, nextContent, "utf-8");

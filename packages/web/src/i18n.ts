@@ -13,6 +13,13 @@ export interface Messages {
   builtin: string;
   duplicatesOnly: string;
   noRuOnly: string;
+  filters: string;
+  clearFilters: string;
+  filtersActive: (n: number) => string;
+  detailTabDescription: string;
+  detailTabPrompt: string;
+  emptyFiltered: string;
+  emptyFilteredHint: string;
   duplicateBanner: (n: number) => string;
   copies: (n: number) => string;
   collision: string;
@@ -93,6 +100,98 @@ export interface Messages {
   defaultPromptMcp: (name: string) => string;
   defaultPromptSkill: (name: string) => string;
   kindLabel: Record<string, string>;
+  organize: string;
+  organizeRun: string;
+  organizeRefresh: string;
+  organizeRunning: string;
+  organizePhasePreparing: string;
+  organizePhaseAi: string;
+  organizePhaseSaving: string;
+  organizePhaseCached: string;
+  organizeNoCache: string;
+  organizeNoSuggestions: string;
+  organizeApplying: string;
+  organizeTagsApplied: (n: number) => string;
+  organizeSelectAll: string;
+  organizeSuggestedTags: string;
+  organizeConfidence: string;
+  organizeConfidenceHigh: string;
+  organizeConfidenceMedium: string;
+  organizeConfidenceLow: string;
+  organizeApplySelected: string;
+  organizeGeneratedAt: (date: string) => string;
+  organizeCapability: string;
+  errOrganize: string;
+  errApplyTags: string;
+  backToCatalog: string;
+  routerWizard: string;
+  routerStepConfig: string;
+  routerStepPreview: string;
+  routerStepExport: string;
+  routerSource: string;
+  routerSourceCandidates: string;
+  routerSourceGroup: string;
+  routerSourceManual: string;
+  routerSourceFull: string;
+  routerMode: string;
+  routerModeTemplate: string;
+  routerModeAi: string;
+  routerUserNotes: string;
+  routerUserNotesPlaceholder: string;
+  routerPreview: string;
+  routerPreviewing: string;
+  routerExport: string;
+  routerExporting: string;
+  routerExported: (path: string) => string;
+  routerNoChanges: string;
+  routerCandidates: string;
+  routerGroups: string;
+  routerGenerate: string;
+  routerGenerateForGroup: string;
+  routerNew: string;
+  routerIncludedSkills: string;
+  routerIncludedMcp: string;
+  routerSelectGroup: string;
+  routerSelectCapabilities: string;
+  routerCapabilityCount: (n: number) => string;
+  routerFullCatalogTemplateHint: string;
+  routerBack: string;
+  routerClose: string;
+  errRouterPreview: string;
+  errRouterExport: string;
+  organizeSummary: string;
+  profileSave: string;
+  profileSaved: (id: string) => string;
+  profileId: string;
+  profileIdPlaceholder: string;
+  profileLabel: string;
+  profileSelect: string;
+  routerSourceProfile: string;
+  errProfileSave: string;
+  profileSaveTitle: string;
+  audit: string;
+  auditTitle: string;
+  auditError: string;
+  auditWarning: string;
+  auditInfo: string;
+  auditRuleCollision: string;
+  auditRuleDuplicate: string;
+  auditRuleMissingRu: string;
+  auditRuleMissingEn: string;
+  auditRuleMissingWhenToUse: string;
+  auditRuleMarkedUnused: string;
+  auditRuleOrganizeHint: string;
+  auditGoTo: string;
+  auditTranslateRu: string;
+  auditOrganizeHints: string;
+  auditEmpty: string;
+  auditLoading: string;
+  auditRefresh: string;
+  auditMessage: string;
+  errAudit: string;
+  help: string;
+  helpTitle: string;
+  helpSubtitle: string;
 }
 
 const ru: Messages = {
@@ -108,6 +207,13 @@ const ru: Messages = {
   builtin: "Built-in",
   duplicatesOnly: "Только дубли",
   noRuOnly: "Без RU-описания",
+  filters: "Фильтры",
+  clearFilters: "Сбросить",
+  filtersActive: (n) => `${n}`,
+  detailTabDescription: "Описание",
+  detailTabPrompt: "Prompt",
+  emptyFiltered: "Ничего не найдено",
+  emptyFilteredHint: "Измените поиск или сбросьте фильтры",
   duplicateBanner: (n) =>
     `Обнаружено ${n} skills с дублями в нескольких каталогах`,
   copies: (n) => `${n} копии`,
@@ -201,6 +307,108 @@ const ru: Messages = {
     rule: "Rule",
     "builtin-skill": "Built-in",
   },
+  organize: "Организация",
+  organizeRun: "AI: разобрать каталог",
+  organizeRefresh: "Обновить",
+  organizeRunning: "Анализ…",
+  organizePhasePreparing: "Подготовка каталога…",
+  organizePhaseAi: "Запрос к AI…",
+  organizePhaseSaving: "Сохранение результата…",
+  organizePhaseCached: "Загрузка из кэша…",
+  organizeNoCache:
+    "Нет сохранённого результата Organize. Запустите AI-анализ каталога.",
+  organizeNoSuggestions: "AI не предложил тегов для применения.",
+  organizeApplying: "Применение…",
+  organizeTagsApplied: (n) => {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    let word = "элементов каталога";
+    if (mod10 === 1 && mod100 !== 11) word = "элемент каталога";
+    else if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14))
+      word = "элемента каталога";
+    return `Теги применены для ${n} ${word}`;
+  },
+  organizeSelectAll: "Выбрать все",
+  organizeSuggestedTags: "Предложенные теги",
+  organizeConfidence: "Уверенность",
+  organizeConfidenceHigh: "Высокая",
+  organizeConfidenceMedium: "Средняя",
+  organizeConfidenceLow: "Низкая",
+  organizeApplySelected: "Применить выбранные",
+  organizeGeneratedAt: (date) => `Обновлено: ${date}`,
+  organizeCapability: "Capability",
+  errOrganize: "Ошибка Organize",
+  errApplyTags: "Ошибка применения тегов",
+  backToCatalog: "Каталог",
+  routerWizard: "Генератор router",
+  routerStepConfig: "Настройка",
+  routerStepPreview: "Предпросмотр",
+  routerStepExport: "Экспорт",
+  routerSource: "Источник capabilities",
+  routerSourceCandidates: "Кандидаты из Organize",
+  routerSourceGroup: "Группа из Organize",
+  routerSourceManual: "Ручной выбор",
+  routerSourceFull: "Весь каталог (AI)",
+  routerMode: "Режим генерации",
+  routerModeTemplate: "Шаблон (без AI)",
+  routerModeAi: "AI",
+  routerUserNotes: "Заметки для AI",
+  routerUserNotesPlaceholder: "Дополнительный контекст для router…",
+  routerPreview: "Предпросмотр",
+  routerPreviewing: "Генерация…",
+  routerExport: "Экспорт в workspace",
+  routerExporting: "Экспорт…",
+  routerExported: (path) => `Router сохранён: ${path}`,
+  routerNoChanges: "Содержимое не изменилось — файл не перезаписан.",
+  routerCandidates: "Для router",
+  routerGroups: "Группы",
+  routerGenerate: "Сгенерировать router",
+  routerGenerateForGroup: "Router",
+  routerNew: "Новый router…",
+  routerIncludedSkills: "Skills",
+  routerIncludedMcp: "MCP servers",
+  routerSelectGroup: "Выберите группу",
+  routerSelectCapabilities: "Выберите capabilities",
+  routerCapabilityCount: (n) => `${n} выбрано`,
+  routerFullCatalogTemplateHint:
+    "Для полного каталога используйте режим AI.",
+  routerBack: "Назад",
+  routerClose: "Закрыть",
+  errRouterPreview: "Ошибка предпросмотра router",
+  errRouterExport: "Ошибка экспорта router",
+  organizeSummary: "Сводка",
+  profileSave: "Сохранить как профиль",
+  profileSaved: (id) => `Профиль «${id}» сохранён`,
+  profileId: "ID профиля",
+  profileIdPlaceholder: "video",
+  profileLabel: "Название",
+  profileSelect: "Выберите профиль",
+  routerSourceProfile: "Сохранённый профиль",
+  errProfileSave: "Ошибка сохранения профиля",
+  profileSaveTitle: "Сохранить группу как профиль",
+  audit: "Аудит",
+  auditTitle: "Аудит каталога",
+  auditError: "Критично",
+  auditWarning: "Предупреждения",
+  auditInfo: "Инфо",
+  auditRuleCollision: "Collision",
+  auditRuleDuplicate: "Дубликат",
+  auditRuleMissingRu: "Нет RU",
+  auditRuleMissingEn: "Нет EN",
+  auditRuleMissingWhenToUse: "Нет whenToUse",
+  auditRuleMarkedUnused: "Можно удалить",
+  auditRuleOrganizeHint: "Organize",
+  auditGoTo: "Перейти",
+  auditTranslateRu: "Перевести RU",
+  auditOrganizeHints: "Подсказки Organize",
+  auditEmpty: "Проблем не найдено.",
+  auditLoading: "Анализ каталога…",
+  auditRefresh: "Обновить",
+  auditMessage: "Сообщение",
+  errAudit: "Ошибка аудита",
+  help: "Справка",
+  helpTitle: "Справка и обучение",
+  helpSubtitle: "Что такое Skills, MCP и Rules, и как пользоваться Hub",
 };
 
 const en: Messages = {
@@ -216,6 +424,13 @@ const en: Messages = {
   builtin: "Built-in",
   duplicatesOnly: "Duplicates only",
   noRuOnly: "Missing RU description",
+  filters: "Filters",
+  clearFilters: "Clear",
+  filtersActive: (n) => `${n}`,
+  detailTabDescription: "Description",
+  detailTabPrompt: "Prompt",
+  emptyFiltered: "No matches",
+  emptyFilteredHint: "Adjust search or clear filters",
   duplicateBanner: (n) =>
     `Found ${n} skills with copies in multiple directories`,
   copies: (n) => `${n} copies`,
@@ -309,6 +524,100 @@ const en: Messages = {
     rule: "Rule",
     "builtin-skill": "Built-in",
   },
+  organize: "Organize",
+  organizeRun: "AI: analyze catalog",
+  organizeRefresh: "Refresh",
+  organizeRunning: "Analyzing…",
+  organizePhasePreparing: "Preparing catalog…",
+  organizePhaseAi: "Calling AI…",
+  organizePhaseSaving: "Saving result…",
+  organizePhaseCached: "Loading from cache…",
+  organizeNoCache:
+    "No saved Organize result. Run AI catalog analysis first.",
+  organizeNoSuggestions: "AI did not suggest any tags to apply.",
+  organizeApplying: "Applying…",
+  organizeTagsApplied: (n) =>
+    `Tags applied for ${n} ${n === 1 ? "capability" : "capabilities"}`,
+  organizeSelectAll: "Select all",
+  organizeSuggestedTags: "Suggested tags",
+  organizeConfidence: "Confidence",
+  organizeConfidenceHigh: "High",
+  organizeConfidenceMedium: "Medium",
+  organizeConfidenceLow: "Low",
+  organizeApplySelected: "Apply selected",
+  organizeGeneratedAt: (date) => `Updated: ${date}`,
+  organizeCapability: "Capability",
+  errOrganize: "Organize failed",
+  errApplyTags: "Failed to apply tags",
+  backToCatalog: "Catalog",
+  routerWizard: "Router generator",
+  routerStepConfig: "Setup",
+  routerStepPreview: "Preview",
+  routerStepExport: "Export",
+  routerSource: "Capability source",
+  routerSourceCandidates: "Organize candidates",
+  routerSourceGroup: "Organize group",
+  routerSourceManual: "Manual selection",
+  routerSourceFull: "Full catalog (AI)",
+  routerMode: "Generation mode",
+  routerModeTemplate: "Template (no AI)",
+  routerModeAi: "AI",
+  routerUserNotes: "Notes for AI",
+  routerUserNotesPlaceholder: "Extra context for the router…",
+  routerPreview: "Preview",
+  routerPreviewing: "Generating…",
+  routerExport: "Export to workspace",
+  routerExporting: "Exporting…",
+  routerExported: (path) => `Router saved: ${path}`,
+  routerNoChanges: "Content unchanged — file was not overwritten.",
+  routerCandidates: "For router",
+  routerGroups: "Groups",
+  routerGenerate: "Generate router",
+  routerGenerateForGroup: "Router",
+  routerNew: "New router…",
+  routerIncludedSkills: "Skills",
+  routerIncludedMcp: "MCP servers",
+  routerSelectGroup: "Select a group",
+  routerSelectCapabilities: "Select capabilities",
+  routerCapabilityCount: (n) => `${n} selected`,
+  routerFullCatalogTemplateHint: "Use AI mode for the full catalog.",
+  routerBack: "Back",
+  routerClose: "Close",
+  errRouterPreview: "Router preview failed",
+  errRouterExport: "Router export failed",
+  organizeSummary: "Summary",
+  profileSave: "Save as profile",
+  profileSaved: (id) => `Profile «${id}» saved`,
+  profileId: "Profile ID",
+  profileIdPlaceholder: "video",
+  profileLabel: "Label",
+  profileSelect: "Select a profile",
+  routerSourceProfile: "Saved profile",
+  errProfileSave: "Failed to save profile",
+  profileSaveTitle: "Save group as profile",
+  audit: "Audit",
+  auditTitle: "Catalog audit",
+  auditError: "Critical",
+  auditWarning: "Warnings",
+  auditInfo: "Info",
+  auditRuleCollision: "Collision",
+  auditRuleDuplicate: "Duplicate",
+  auditRuleMissingRu: "Missing RU",
+  auditRuleMissingEn: "Missing EN",
+  auditRuleMissingWhenToUse: "Missing whenToUse",
+  auditRuleMarkedUnused: "Marked unused",
+  auditRuleOrganizeHint: "Organize",
+  auditGoTo: "Go to",
+  auditTranslateRu: "Translate RU",
+  auditOrganizeHints: "Organize hints",
+  auditEmpty: "No issues found.",
+  auditLoading: "Analyzing catalog…",
+  auditRefresh: "Refresh",
+  auditMessage: "Message",
+  errAudit: "Audit failed",
+  help: "Help",
+  helpTitle: "Help & guide",
+  helpSubtitle: "What Skills, MCP, and Rules are, and how to use Hub",
 };
 
 export const messages: Record<Locale, Messages> = { ru, en };
